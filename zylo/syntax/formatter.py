@@ -238,6 +238,16 @@ def _expr(e: ast.Expr, q: str) -> tuple[str, int]:
             return f"{func}{targs_text(targs)}({_args(args, q, named)})", ATOM
         case ast.CallValue(callee, args):
             return f"{expr_text(callee, ATOM, q)}({_args(args, q)})", ATOM
+        case ast.Lambda(py=True):
+            names = ", ".join(p.name for p in e.params)
+            return f"lambda{' ' + names if names else ''}: {expr_text(e.expr, 0, q)}", 0
+        case ast.Comp(kind, elem, key, clauses):
+            head = f"{expr_text(key, 1, q)}: {expr_text(elem, 0, q)}" if key is not None else expr_text(elem, 0, q)
+            for c in clauses:
+                names = ", ".join(c.targets) if c.targets else c.var
+                head += f" for {names} in {expr_text(c.iter, 1, q)}"
+                head += "".join(f" if {expr_text(x, 1, q)}" for x in c.conds)
+            return ("[" + head + "]") if kind == "list" else ("{" + head + "}"), ATOM
         case ast.Lambda():
             params = ", ".join(p.name + (f": {type_text(p.type)}" if p.type else "") for p in e.params)
             ret = f" -> {type_text(e.ret)}" if e.ret else ""
@@ -638,13 +648,19 @@ class _Formatter:
                 self.line(s.line, indent, self.value(indent, f"{', '.join(t.id for t in targets)} = ", value), first_in_block)
             case ast.If():
                 self.if_stmt(s, indent, first_in_block, "if")
-            case ast.While(cond, body):
+            case ast.While(cond, body, orelse):
                 self.header(s, indent, self.fit(indent, "while ", cond, 1), first_in_block)
                 self.block(body, indent + 1)
+                if orelse:
+                    self.add(INDENT * indent + "else:")
+                    self.block(orelse, indent + 1)
             case ast.For():
                 names = ", ".join(s.targets) if s.targets else s.var
                 self.header(s, indent, self.fit(indent, f"for {names} in ", s.iter, 1), first_in_block)
                 self.block(s.body, indent + 1)
+                if s.orelse:
+                    self.add(INDENT * indent + "else:")
+                    self.block(s.orelse, indent + 1)
             case ast.Return(value):
                 self.line(s.line, indent, "return" if value is None else self.value(indent, "return ", value), first_in_block)
             case ast.Break():

@@ -1131,11 +1131,13 @@ class Checker(GenericMixin, TraitMixin):
                 self.unpack(s)
             case ast.If():
                 self.if_stmt(s)
-            case ast.While(cond, body):
+            case ast.While(cond, body, orelse):
                 self.expect_bool(cond, "the `while` condition")
                 self.loops += 1
                 self.block(body)
                 self.loops -= 1
+                if orelse:
+                    self.block(orelse)
             case ast.For():
                 self.for_loop(s)
             case ast.Return(value):
@@ -1223,6 +1225,18 @@ class Checker(GenericMixin, TraitMixin):
 
     def for_loop(self, s: ast.For) -> None:
         """Check a `for` loop and declare its loop variable(s) from the iterated type."""
+        self.loop_vars(s)
+        self.loops += 1
+        for b in s.body:
+            self.stmt(b)
+        self.loops -= 1
+        self.lost_loop_mutation(s)
+        self.scopes.pop()
+        if s.orelse:
+            self.block(s.orelse)
+
+    def loop_vars(self, s: ast.For) -> None:
+        """Type the iterated value of a `for` (a loop or a comprehension clause), open a scope and declare its variables."""
         if "self" in (s.targets or [s.var]):
             raise err("`self` cannot be used as a loop variable", s)
         it = s.iter
@@ -1256,12 +1270,32 @@ class Checker(GenericMixin, TraitMixin):
             s.infos = [self.scopes.declare(n, et) for n, et in zip(s.targets, var_t.elems)]
         else:
             s.info = self.scopes.declare(s.var, var_t)
-        self.loops += 1
-        for b in s.body:
-            self.stmt(b)
-        self.loops -= 1
-        self.lost_loop_mutation(s)
-        self.scopes.pop()
+
+    def comprehension(self, e: ast.Comp, expected: Type | None) -> Type:
+        """Type `[e for x in xs if c]`, `{e for ...}` or `{k: v for ...}`: the clauses open nested scopes, like loops."""
+        for clause in e.clauses:
+            self.loop_vars(clause)
+            for c in clause.conds:
+                self.expect_bool(c, "a comprehension's `if` filter")
+        try:
+            if e.kind == "dict":
+                kt = self.expr(e.key, expected.key if isinstance(expected, DictT) else None)
+                vt = self.expr(e.elem, expected.val if isinstance(expected, DictT) else None)
+                if not key_ok(kt):
+                    raise err(f"dict keys must be int, str, bool or tuples of those, not {kt}", e.key)
+                result: Type = DictT(kt, vt)
+            else:
+                want = expected.elem if isinstance(expected, (ListT, SetT)) else None
+                et = self.expr(e.elem, want)
+                if et == UNIT:
+                    raise err("the element of a comprehension must be a value", e.elem)
+                if e.kind == "set" and not key_ok(et):
+                    raise err(f"set elements must be int, str, bool or tuples of those, not {et}", e.elem)
+                result = ListT(et) if e.kind == "list" else SetT(et)
+        finally:
+            for _ in e.clauses:
+                self.scopes.pop()
+        return result
 
     def assign(self, s: ast.Assign) -> None:
         """Check an assignment to a name, an index, a dict key or a field, deciding declare versus reassign."""
@@ -1590,6 +1624,8 @@ class Checker(GenericMixin, TraitMixin):
                     self.binop(ast.BinOp(op, items[i], items[i + 1], line=e.line, col=e.col, file=e.file), op,
                                items[i], items[i + 1])
                 return BOOL
+            case ast.Comp():
+                return self.comprehension(e, expected)
             case ast.IfExpr(then, cond, other):
                 ct = self.expr(cond)
                 if ct != BOOL:
