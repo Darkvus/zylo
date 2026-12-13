@@ -159,11 +159,13 @@ CELL_METHODS: dict[str, Builtin] = {b.name: b for b in [
 OPTION_METHODS: dict[str, Builtin] = {b.name: b for b in [
     _b("unwrap", "", "T", "The value; stops the program when there is none."),
     _b("unwrap_or", "default: T", "T", "The value, or `default` when there is none."),
+    _b("ok_or", "error: E", "Result[T, E]", "`ok` with the value, or `err(error)` when there is none."),
 ]}
 
 RESULT_METHODS: dict[str, Builtin] = {b.name: b for b in [
     _b("unwrap", "", "T", "The value; stops the program when it is an error."),
     _b("unwrap_or", "default: T", "T", "The value, or `default` when it is an error."),
+    _b("map_err", "f: fn(E) -> F", "Result[T, F]", "The same result with the error passed through `f`."),
 ]}
 
 METHODS: dict[str, dict[str, Builtin]] = {

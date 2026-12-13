@@ -912,8 +912,12 @@ def emit_ref(e: ast.Expr) -> str:
             return fstring(parts)
         case ast.IsCheck(v, kind):
             return f"{emit_ref(v)}.is_{kind}()"
+        case ast.Try(v) if e.wrap:
+            return f"({emit(v)}.map_err({tname(e.wrap[0])}::{e.wrap[1]})?)"
         case ast.Try(v):
             return f"({emit(v)}?)"
+        case ast.MethodCall(v, "map_err", [fn]) if isinstance(v.ty, ResultT):
+            return f"{{ let __f = &{emit_ref(fn)}; {emit(v)}.map_err(|__e| (__f)(__e)) }}"
         case ast.MethodCall() if e.variant:
             return f"{tname(e.variant[0])}::{e.variant[1]}({', '.join(emit(a) for a in e.args)})"
         case ast.MethodCall(v, name, args) if e.field_call:

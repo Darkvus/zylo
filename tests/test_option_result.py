@@ -237,7 +237,7 @@ def test_try_on_result_and_option():
 
 def test_try_error_type_must_match():
     fails("fn a() -> Result[int, str]:\n    return ok(1)\nfn b() -> Result[int, int]:\n    x = a()?\n    return ok(x)\n",
-          "requires the function to return Result\\[\\.\\.\\., str\\]", line=4)
+          "cannot return the error from a function returning Result\\[int, int\\]", line=4)
 
 
 def test_try_kind_must_match_function_return():
@@ -290,3 +290,63 @@ def test_result_struct_name_is_reserved():
 def test_option_of_struct_and_struct_equality():
     checked("struct P:\n    x: int\na: P? = some(P(1))\nb = a == some(P(1))\n")
     assert checked("struct P:\n    x: int\na: P? = none\n").body[1].var.ty == OptionT(StructT("P"))
+
+
+# ---- error conversion (v0.36) --------------------------------------------------------------
+
+_ERRS = """enum ParseError:
+    Empty
+    Bad(str)
+
+enum AppError:
+    Parse(ParseError)
+    Io(str)
+
+fn parse(s: str) -> Result[int, ParseError]:
+    if s == "":
+        return err(ParseError.Empty)
+    return ok(1)
+
+"""
+
+
+def test_try_wraps_error_in_the_only_matching_variant():
+    prog = checked(_ERRS + "fn run() -> Result[int, AppError]:\n    return ok(parse(\"1\")?)\n")
+    tries = [n for n in ast.walk(prog) if isinstance(n, ast.Try)]
+    assert tries[0].wrap == ("AppError", "Parse")
+
+
+def test_try_same_error_type_does_not_wrap():
+    checked(_ERRS + "fn run() -> Result[int, ParseError]:\n    return ok(parse(\"1\")?)\n")
+
+
+def test_try_without_matching_variant_suggests_one():
+    fails(_ERRS + "fn run() -> Result[int, ParseError]:\n    r: Result[int, float] = ok(1)\n    return ok(r?)\n",
+          r"add a variant like `Float\(float\)` to ParseError")
+
+
+def test_try_into_non_enum_error_is_an_error():
+    fails(_ERRS + "fn run() -> Result[int, str]:\n    return ok(parse(\"1\")?)\n", "map_err")
+
+
+def test_try_ambiguous_variants_is_an_error():
+    fails("enum E:\n    A(str)\n    B(str)\nfn f() -> Result[int, str]:\n    return ok(1)\n"
+          "fn g() -> Result[int, E]:\n    return ok(f()?)\n", "variants A, B all hold a str")
+
+
+def test_ok_or_turns_option_into_result():
+    prog = checked("x: int? = none\nr = x.ok_or(\"missing\")\n")
+    assert prog.body[1].value.ty == ResultT(INT, STR)
+
+
+def test_map_err_changes_the_error_type():
+    prog = checked("r: Result[int, int] = err(3)\ns = r.map_err(fn(e: int) => str(e))\n")
+    assert prog.body[1].value.ty == ResultT(INT, STR)
+
+
+def test_map_err_needs_a_returning_function():
+    fails("r: Result[int, int] = err(3)\ns = r.map_err(fn(e: int) => print(e))\n", "must return the new error")
+
+
+def test_ok_or_is_not_a_result_method():
+    fails("r: Result[int, int] = err(3)\ns = r.ok_or(1)\n", "available: unwrap, unwrap_or, map_err")
