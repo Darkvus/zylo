@@ -58,7 +58,7 @@ from zylo.semantics.generics import (
 from zylo.semantics.traits import TraitInfo, TraitMixin
 from zylo.syntax.formatter import pattern_text
 
-ARITH = {"+", "-", "*", "/", "%"}
+ARITH = {"+", "-", "*", "/", "%", "//", "**"}
 EQ = {"==", "!="}
 ORDER = {"<", ">", "<=", ">="}
 
@@ -1142,6 +1142,12 @@ class Checker(GenericMixin, TraitMixin):
                 self.return_(s, value)
             case ast.Pass():
                 pass
+            case ast.Assert(cond, msg):
+                ct = self.expr(cond)
+                if ct != BOOL:
+                    raise err(f"assert needs a bool condition, not {ct}", cond)
+                if msg is not None:
+                    self.printable(msg)
             case ast.Break() | ast.Continue():
                 if not self.loops:
                     kw = "break" if isinstance(s, ast.Break) else "continue"
@@ -1579,6 +1585,24 @@ class Checker(GenericMixin, TraitMixin):
                 if not key_ok(first):
                     raise err(f"set elements must be int, str, bool or tuples of those, not {first}", e)
                 return SetT(first)
+            case ast.Compare(ops, items):
+                for i, op in enumerate(ops):  # each link is typed like `a < b`; the middle operands are shared
+                    self.binop(ast.BinOp(op, items[i], items[i + 1], line=e.line, col=e.col, file=e.file), op,
+                               items[i], items[i + 1])
+                return BOOL
+            case ast.IfExpr(then, cond, other):
+                ct = self.expr(cond)
+                if ct != BOOL:
+                    raise err(f"the condition of `... if cond else ...` must be a bool, not {ct}", cond)
+                if isinstance(then, ast.NoneLit) and expected is None:
+                    ot = self.expr(other)
+                    tt = self.expr(then, ot)
+                else:
+                    tt = self.expr(then, expected)
+                    ot = self.expr(other, expected or tt)
+                if tt != ot:
+                    raise err(f"both sides of `... if ... else ...` must have the same type: {tt} and {ot}", e)
+                return tt
             case ast.Lambda():
                 return self.lambda_expr(e, expected)
             case ast.CallValue(callee, args):
@@ -2342,7 +2366,7 @@ class Checker(GenericMixin, TraitMixin):
         if e.func in self.structs:
             return self.ctor(e)
         if e.func in BUILTINS and not (e.func in SHADOWABLE and e.func in self.fns):
-            if e.named and e.func != "endpoint":
+            if e.named and e.func not in ("endpoint", "print"):
                 raise err(f"{e.func} takes positional arguments only", e.named[0])
             return self.builtin(e, expected)
         sig = self.fns.get(e.func)
@@ -2483,9 +2507,16 @@ class Checker(GenericMixin, TraitMixin):
                 raise err("field(...) can only be the default of a struct field", e)
             case "query" | "path" | "header" | "cookie":
                 raise err(f"{name}(...) can only be the default of a parameter of a function you give to endpoint(...)", e)
-            case "print":  # any number of values, separated by spaces
+            case "print":  # any number of values, separated by `sep` (a space), followed by `end` (a newline)
                 for a in args:
                     self.printable(a)
+                seen: set[str] = set()
+                for n in e.named:
+                    if n.name not in ("sep", "end") or n.name in seen:
+                        raise err(f"print takes the named arguments sep and end (once each), not {n.name!r}", n)
+                    seen.add(n.name)
+                    if self.expr(n.value, STR) != STR:
+                        raise err(f"print's {n.name} must be a str", n.value)
                 return UNIT
             case "cell":
                 arity(1)

@@ -10,10 +10,10 @@ from zylo.domain.errors import ZyloError
 
 KEYWORDS = {
     "fn", "if", "elif", "else", "while", "for", "in", "return", "break", "continue", "pass",
-    "and", "or", "not", "true", "false", "struct", "enum", "match", "is", "none", "import", "from", "as", "extern", "pub", "trait", "const",
+    "and", "or", "not", "true", "false", "struct", "enum", "match", "is", "none", "import", "from", "as", "extern", "pub", "trait", "const", "assert",
 }
-THREE_CHAR = {"..="}
-TWO_CHAR = {"..", "==", "!=", "<=", ">=", "->", "=>", "+=", "-=", "*=", "/=", "%="}
+THREE_CHAR = {"..=", "**=", "//="}
+TWO_CHAR = {"**", "//", "..", "==", "!=", "<=", ">=", "->", "=>", "+=", "-=", "*=", "/=", "%="}
 ONE_CHAR = set("+-*/%<>=(),:[].?{}|;@")
 ESCAPES = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "'": "'"}
 

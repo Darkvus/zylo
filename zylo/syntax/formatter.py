@@ -23,11 +23,12 @@ DQ = '"'
 
 # Precedence of the binary operators; the same table the parser uses.
 PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "in": 4, "not in": 4,
-        "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
+        "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "//": 6, "**": 8}
+NEG_PREC = 7  # a prefix `-`: tighter than `*`, looser than `**` (`-x ** 2` is `-(x ** 2)`)
 IS_PREC = 3
 NOT_PREC = 3
 ATOM = 100  # postfix expressions and literals never need parentheses
-AUGMENTED = {"+", "-", "*", "/", "%"}
+AUGMENTED = {"+", "-", "*", "/", "%", "//", "**"}
 ESCAPES = {"\\": "\\\\", "\n": "\\n", "\t": "\\t", "\r": "\\r", "\0": "\\0"}
 
 
@@ -208,6 +209,16 @@ def _expr(e: ast.Expr, q: str) -> tuple[str, int]:
             return i + targs_text(targs), ATOM
         case ast.TypeRef():  # the type argument of `from_json(list[int], j)`
             return type_text(e), ATOM
+        case ast.BinOp("**", left, right):  # right-associative
+            return f"{expr_text(left, PREC['**'] + 1, q)} ** {expr_text(right, NEG_PREC, q)}", PREC["**"]
+        case ast.Compare(ops, items):
+            p = min(PREC[o] for o in ops)
+            text = expr_text(items[0], 5, q)
+            for o, it in zip(ops, items[1:]):
+                text += f" {o} {expr_text(it, 5, q)}"
+            return text, p
+        case ast.IfExpr(then, cond, other):
+            return f"{expr_text(then, 1, q)} if {expr_text(cond, 1, q)} else {expr_text(other, 0, q)}", 0
         case ast.BinOp(op, left, right):
             p = PREC[op]
             if op in ("and", "or") and isinstance(right, ast.UnaryOp) and right.op == "not":
@@ -218,7 +229,7 @@ def _expr(e: ast.Expr, q: str) -> tuple[str, int]:
         case ast.UnaryOp("not", x):
             return f"not {expr_text(x, NOT_PREC, q)}", NOT_PREC - 1
         case ast.UnaryOp(op, x):
-            return f"{op}{expr_text(x, ATOM, q)}", ATOM
+            return f"{op}{expr_text(x, NEG_PREC, q)}", NEG_PREC
         case ast.IsCheck(v, kind):
             return f"{expr_text(v, IS_PREC, q)} is {kind}", IS_PREC
         case ast.Try(v):
@@ -315,12 +326,12 @@ class _Layout:
     def broken(self, e: ast.Expr, ind: int, first: int, last: int, ctx: str) -> str:
         """Break the outermost construct of `e`."""
         match e:
-            case ast.BinOp():
+            case ast.BinOp() if e.op != "**":
                 return self.operators(self.binop_parts(e), ind, first, last, ctx)
             case ast.UnaryOp("not", x):
                 return "not " + self.expr(x, ind, first + 4, last, NOT_PREC, ctx)
             case ast.UnaryOp(op, x):
-                return op + self.expr(x, ind, first + 1, last, ATOM, ctx)
+                return op + self.expr(x, ind, first + 1, last, NEG_PREC, ctx)
             case ast.IsCheck(v, kind):
                 return self.expr(v, ind, first, last + len(f" is {kind}"), IS_PREC, ctx) + f" is {kind}"
             case ast.Try(v):
@@ -642,6 +653,9 @@ class _Formatter:
                 self.line(s.line, indent, "continue", first_in_block)
             case ast.Pass():
                 self.line(s.line, indent, "pass", first_in_block)
+            case ast.Assert(cond, msg):
+                text = "assert " + expr_text(cond) + ("" if msg is None else ", " + expr_text(msg))
+                self.line(s.line, indent, text, first_in_block)
             case ast.ExternFn():
                 tail = f" = {quote(s.template)}"
                 self.line(s.line, indent, "extern " + self.signature(s, indent, len(tail), 7) + tail, first_in_block)

@@ -335,8 +335,29 @@ class Try(Node):
     wrap: tuple[str, str] | None = None
 
 
+@dataclass
+class Compare(Node):
+    """A chain of comparisons, `a < b <= c`: `a < b and b <= c`, each operand evaluated once (Python's meaning).
+
+    Attributes:
+        ops: The comparison operators, one fewer than the operands.
+        items: The operands, in order.
+    """
+    ops: list[str]
+    items: list["Expr"]
+
+
+@dataclass
+class IfExpr(Node):
+    """The conditional expression `then if cond else other`."""
+    then: "Expr"
+    cond: "Expr"
+    other: "Expr"
+
+
 Expr = (Int | Float | Str | Bool | Name | BinOp | UnaryOp | Call | ListLit | Index | Attr
-        | MethodCall | NoneLit | IsCheck | Try | FString | TupleLit | DictLit | SetLit | Slice | CallValue | Lambda)
+        | MethodCall | NoneLit | IsCheck | Try | FString | TupleLit | DictLit | SetLit | Slice | CallValue | Lambda
+        | Compare | IfExpr)
 
 
 # ---- statements ----------------------------------------------------------------
@@ -450,6 +471,13 @@ class Continue(Node):
 class Pass(Node):
     """A `pass` statement: does nothing, for a block (such as a `match` arm) that has nothing to do."""
     pass
+
+
+@dataclass
+class Assert(Node):
+    """`assert cond` / `assert cond, message`: stop the program with an AssertionError when `cond` is false."""
+    cond: "Expr"
+    msg: "Expr | None" = None
 
 
 @dataclass
@@ -694,7 +722,7 @@ class FromImport(Node):
     pub: bool = False
 
 
-Stmt = (ExprStmt | Assign | ConstDef | Unpack | If | While | For | Return | Break | Continue | Pass | FnDef | StructDef
+Stmt = (ExprStmt | Assign | ConstDef | Unpack | If | While | For | Return | Break | Continue | Pass | Assert | FnDef | StructDef
         | EnumDef | TraitDef | Match | Import | FromImport)
 
 

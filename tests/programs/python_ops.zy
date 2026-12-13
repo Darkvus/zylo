@@ -1,0 +1,23 @@
+# Python operators and expressions (v0.40): **, //, chained comparisons, a if c else b, assert, print(sep=, end=).
+print(2 ** 10, 2 ** 3 ** 2, -2 ** 2, (-2) ** 2, 2.0 ** 0.5)
+print(7 // 2, -7 // 2, 7 // -2, -7 // -2, 7.5 // 2.0)
+x = 5
+x //= 2
+y = 3
+y **= 2
+print(x, y)
+print(0 < x < 10, 0 < x < 1, 1 == 1 == 1, "a" < "b" <= "b")
+z = "big" if x > 1 else "small"
+w: int? = none if x > 100 else some(x)
+print(z, w, 1 if false else 2 if false else 3)
+print(1, 2, 3, sep=", ")
+print("a", "b", sep="", end="!\n")
+print("no newline", end="")
+print()
+assert x == 2
+assert 1 + 1 == 2, "math"
+
+fn f(n: int) -> str:
+    return "neg" if n < 0 else "zero" if n == 0 else "pos"
+
+print(f(-1), f(0), f(5))
