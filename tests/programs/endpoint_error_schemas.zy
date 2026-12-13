@@ -1,0 +1,43 @@
+# The error responses of an operation reference FastAPI's schemas: HTTPValidationError for a 422, HTTPError for an
+# HttpError status; an endpoint that reads nothing and cannot fail has neither.
+import std.web as web
+import std.json as json
+from std.web import HttpError
+
+struct HTTPError:
+    "Mine: kept instead of the built-in one."
+    code: int
+
+fn find(id: int) -> Result[str, HttpError]:
+    if id == 0:
+        return err(HttpError(404, "not found"))
+    return ok("x")
+
+fn ping() -> str:
+    return "pong"
+
+fn mine(e: HTTPError) -> int:
+    return e.code
+
+fn show(e: web.Endpoint):
+    for r in e.operation.responses:
+        s = "-"
+        if r.schema is some:
+            s = json.stringify(r.schema)
+        print(r.status, r.description, s)
+    names: list[str] = []
+    for k in e.schemas.keys():
+        names.append(k)
+    print(sorted(names))
+
+fn main():
+    e = endpoint(find)
+    show(e)
+    print(json.stringify(e.schemas["HTTPError"]))
+    print(json.stringify(e.schemas["HTTPValidationError"]))
+    show(endpoint(ping))
+    m = endpoint(mine)
+    show(m)
+    print(json.stringify(m.schemas["HTTPError"]))
+
+main()

@@ -188,7 +188,7 @@ def test_endpoints_of_functions_from_other_modules(build, tmp_path):
         '400 {"detail":"negative"}',
         '422 {"detail":[{"loc":["path","n"],"msg":"Input should be a valid integer","type":"int_parsing"}]}',
         "Read one item.",
-        "1 1",
+        "4 3",
     ]
 
 
@@ -359,3 +359,9 @@ def test_header_constraint_on_wrong_type_is_an_error(tmp_path):
 
 def test_cookie_outside_a_parameter_default_is_an_error(tmp_path):
     fails(tmp_path, "x = cookie()\n", r"cookie\(\.\.\.\) can only be the default")
+
+
+@needs_cargo
+def test_error_responses_reference_fastapi_schemas(build):
+    """A 422 references HTTPValidationError, an HttpError status references HTTPError; a struct of yours is kept."""
+    assert build(PROGRAMS / "endpoint_error_schemas.zy") == (PROGRAMS / "endpoint_error_schemas.expected").read_text()

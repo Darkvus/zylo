@@ -1,0 +1,12 @@
+200 Successful Response {"type":"string"}
+422 Validation Error {"$ref":"#/components/schemas/HTTPValidationError"}
+404 Not Found {"$ref":"#/components/schemas/HTTPError"}
+["HTTPError", "HTTPValidationError", "ValidationError"]
+{"properties":{"detail":{"title":"Detail","type":"string"}},"required":["detail"],"title":"HTTPError","type":"object"}
+{"properties":{"detail":{"items":{"$ref":"#/components/schemas/ValidationError"},"title":"Detail","type":"array"}},"title":"HTTPValidationError","type":"object"}
+200 Successful Response {"type":"string"}
+[]
+200 Successful Response {"type":"integer"}
+422 Validation Error {"$ref":"#/components/schemas/HTTPValidationError"}
+["HTTPError", "HTTPValidationError", "ValidationError"]
+{"description":"Mine: kept instead of the built-in one.","properties":{"code":{"type":"integer"}},"required":["code"],"type":"object"}
