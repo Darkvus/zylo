@@ -514,6 +514,7 @@ class Field(Node):
     default: "Expr | None" = None
     doc: str | None = None  # the string literal written right after the field
     doc_line: int = 0
+    limits: dict = field(default_factory=dict)  # `field(..., ge=0)` constraints, filled in by the checker
 
 
 @dataclass

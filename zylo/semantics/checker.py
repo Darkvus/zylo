@@ -827,6 +827,20 @@ class Checker(GenericMixin, TraitMixin):
                     raise err("depends(f) goes in the default of a function parameter and takes the name of a top-level function", d)
                 continue
             default = item.default
+            if what != "field" and markers.is_field_marker(default) and "field" not in self.fns:
+                raise err("field(...) goes in the default of a struct field; use query(...) or path(...) for an endpoint "
+                          "parameter", default)
+            if what == "field" and markers.is_field_marker(default) and "field" not in self.fns:
+                spec = markers.spec_of(item)  # `field(0, ge=0, description="...")`: unwrapped once, kept on the field
+                markers.check_limits(spec, ty, item.name, "field")
+                item.limits = spec.limits
+                if spec.description and not item.doc:
+                    item.doc = spec.description
+                item.default = default = spec.default
+                if default is None:
+                    if previous is not None:
+                        raise err(f"{what} {item.name!r} has no default but follows {previous!r}, which has one", item)
+                    continue
             if markers.is_marker(default):  # `query(10, ge=1)` / `path(ge=1)`: the first argument is the default, if any
                 if what != "parameter":
                     raise err(f"{default.func}(...) goes in the default of a function parameter", default)
@@ -2465,6 +2479,8 @@ class Checker(GenericMixin, TraitMixin):
                 return self.endpoint(e)
             case "depends":
                 raise err("depends(f) can only be the default of a parameter of a function you give to endpoint(...)", e)
+            case "field":
+                raise err("field(...) can only be the default of a struct field", e)
             case "query" | "path":
                 raise err(f"{name}(...) can only be the default of a parameter of a function you give to endpoint(...)", e)
             case "print":  # any number of values, separated by spaces

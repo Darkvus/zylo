@@ -1671,6 +1671,39 @@ fn list_pets(
 `body(description=...)` is not available: a request body is described by the schema of its type (see
 [Documenting types](#documenting-types)).
 
+### Field constraints: `field`
+
+The fields of a struct take the same constraints with `field(...)` as their default, like Pydantic's `Field(...)`. They
+are checked by `from_json`, so a request body breaking them answers `422`, and they are written into the struct's JSON
+Schema, so they appear in the OpenAPI document:
+
+```zylo
+struct NewPet:
+    "A pet to create."
+    name: str = field(min_length=2, max_length=10, description="The pet's name.")
+    age: int = field(0, ge=0, lt=50)
+    weight: float? = field(none, gt=0.5)
+
+fn create_pet(body: NewPet) -> str:
+    return body.name
+```
+
+- **The default** is the first positional argument; `field(min_length=2)` with none makes the field required. As for
+  any field, a required field cannot follow one with a default.
+- **Constraints and description**: `ge`, `gt`, `le`, `lt`, `min_length`, `max_length` and `description`, with the same
+  rules as `query` (literals only, number limits on `int`/`float`, length limits on `str`, and their optionals; a
+  `none` value is not checked). `description` is the field's description unless a doc string follows the field.
+- **`from_json`** reports the first broken constraint of a field with FastAPI's message:
+  `Err("$.age: Input should be less than 50")`.
+- **A request body** turns it into `{"loc": ["body", "age"], "msg": "Input should be less than 50", "type": "less_than",
+  "ctx": {"lt": 50}}`, with the same types as above. Like other body errors, only the first problem of the body is
+  reported.
+- **The schema** of the field gets `minimum`, `exclusiveMinimum`, `maximum`, `exclusiveMaximum`, `minLength` and
+  `maxLength`: `{"type": "integer", "default": 0, "minimum": 0, "exclusiveMaximum": 50}`.
+- **Building the struct yourself** (`NewPet("x", 99, none)`) does not check the constraints; only reading JSON does.
+- `field` may still be the name of your own function; then `field(...)` in a struct is that function call (and must be a
+  constant default, so it is an error).
+
 ### Dependencies: `depends`
 
 A parameter whose default is `depends(g)` is not read from the request: the handler calls `g` and passes the result.

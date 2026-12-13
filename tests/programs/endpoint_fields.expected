@@ -1,0 +1,8 @@
+200 "Rex 3"
+422 {"detail":[{"ctx":{"min_length":2},"loc":["body","name"],"msg":"String should have at least 2 characters","type":"string_too_short"}]}
+422 {"detail":[{"ctx":{"max_length":10},"loc":["body","name"],"msg":"String should have at most 10 characters","type":"string_too_long"}]}
+422 {"detail":[{"ctx":{"ge":0},"loc":["body","age"],"msg":"Input should be greater than or equal to 0","type":"greater_than_equal"}]}
+422 {"detail":[{"ctx":{"lt":50},"loc":["body","age"],"msg":"Input should be less than 50","type":"less_than"}]}
+422 {"detail":[{"ctx":{"gt":0.5},"loc":["body","weight"],"msg":"Input should be greater than 0.5","type":"greater_than"}]}
+200 "Rex 0"
+{"description":"A pet to create.","properties":{"age":{"default":0,"exclusiveMaximum":50,"minimum":0,"type":"integer"},"name":{"description":"The pet's name.","maxLength":10,"minLength":2,"type":"string"},"weight":{"default":null,"exclusiveMinimum":0.5,"type":["number","null"]}},"required":["name"],"type":"object"}

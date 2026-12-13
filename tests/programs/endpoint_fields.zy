@@ -1,0 +1,33 @@
+# field(...) constraints on a body struct: 422 items with FastAPI's types and the constraints in the request schema.
+import std.web as web
+import std.json as json
+from std.http import Request
+
+struct NewPet:
+    "A pet to create."
+    name: str = field(min_length=2, max_length=10, description="The pet's name.")
+    age: int = field(0, ge=0, lt=50)
+    weight: float? = field(none, gt=0.5)
+
+fn create(body: NewPet) -> str:
+    return body.name + " " + str(body.age)
+
+fn call(e: web.Endpoint, body: str):
+    q: dict[str, str] = {}
+    h: dict[str, str] = {}
+    p: dict[str, str] = {}
+    r = e.handler(Request("POST", "/pets", q, h, body, p))
+    print(r.status, r.body)
+
+fn main():
+    e = endpoint(create)
+    call(e, "{\"name\": \"Rex\", \"age\": 3}")
+    call(e, "{\"name\": \"R\"}")
+    call(e, "{\"name\": \"Rexxxxxxxxxx\"}")
+    call(e, "{\"name\": \"Rex\", \"age\": -1}")
+    call(e, "{\"name\": \"Rex\", \"age\": 50}")
+    call(e, "{\"name\": \"Rex\", \"weight\": 0.5}")
+    call(e, "{\"name\": \"Rex\", \"weight\": null}")
+    print(json.stringify(e.schemas["NewPet"]))
+
+main()

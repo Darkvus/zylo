@@ -554,6 +554,31 @@ fn _member(o: dict[str, Json], name: str, path: str) -> Result[Json, str]:
         return err(f"{_field(path, name)}: missing required field")
     return ok(found)
 
+# `field(...)` constraints, with FastAPI's messages (the web layer maps them to its 422 error types).
+fn _check_num(
+    v: float,
+    key: str,
+    bound: float,
+    shown: str,
+    path: str,
+) -> Result[bool, str]:
+    if key == "ge" and v < bound:
+        return err(f"{path}: Input should be greater than or equal to {shown}")
+    if key == "gt" and v <= bound:
+        return err(f"{path}: Input should be greater than {shown}")
+    if key == "le" and v > bound:
+        return err(f"{path}: Input should be less than or equal to {shown}")
+    if key == "lt" and v >= bound:
+        return err(f"{path}: Input should be less than {shown}")
+    return ok(true)
+
+fn _check_len(n: int, key: str, bound: int, path: str) -> Result[bool, str]:
+    if key == "min_length" and n < bound:
+        return err(f"{path}: String should have at least {bound} characters")
+    if key == "max_length" and n > bound:
+        return err(f"{path}: String should have at most {bound} characters")
+    return ok(true)
+
 fn _read_len(items: list[Json], n: int, path: str) -> Result[bool, str]:
     if len(items) != n:
         return err(f"{path}: expected an array of {n} items, got {len(items)}")

@@ -195,6 +195,36 @@ fn _body_item(text: str) -> Json:
             token += ch
     if token != "":
         loc.append(Json.Str(token))
+    # a `field(...)` constraint: FastAPI's type, with the bound in `ctx`
+    prefixes = [
+        "Input should be greater than or equal to ",
+        "Input should be greater than ",
+        "Input should be less than or equal to ",
+        "Input should be less than ",
+        "String should have at least ",
+        "String should have at most ",
+    ]
+    kinds = [
+        "greater_than_equal",
+        "greater_than",
+        "less_than_equal",
+        "less_than",
+        "string_too_short",
+        "string_too_long",
+    ]
+    keys = ["ge", "gt", "le", "lt", "min_length", "max_length"]
+    i = 0
+    while i < len(prefixes):
+        if msg.startswith(prefixes[i]):
+            shown = msg[len(prefixes[i]):len(msg)].replace(" characters", "")
+            bound = parse_float(shown)
+            item = _item(loc, msg, kinds[i])
+            fields = json.as_dict(item).unwrap_or(_no_schemas())
+            ctx: dict[str, Json] = {}
+            ctx[keys[i]] = Json.Num(bound.unwrap_or(0.0))
+            fields["ctx"] = Json.Obj(ctx)
+            return Json.Obj(fields)
+        i += 1
     kind = "value_error"
     if msg.count("missing") > 0:
         kind = "missing"

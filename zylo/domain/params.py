@@ -13,6 +13,7 @@ from zylo.domain.errors import ZyloError
 from zylo.domain.types import FLOAT, INT, STR, OptionT, Type
 
 MARKERS = ("query", "path")
+FIELD_MARKER = "field"  # `name: int = field(0, ge=0)` in a struct: the same constraints, checked by `from_json`
 NUMBER_LIMITS = ("ge", "gt", "le", "lt")
 LENGTH_LIMITS = ("min_length", "max_length")
 LIMITS = NUMBER_LIMITS + LENGTH_LIMITS
@@ -41,6 +42,11 @@ def is_marker(e: ast.Expr | None) -> bool:
     return isinstance(e, ast.Call) and e.func in MARKERS
 
 
+def is_field_marker(e: ast.Expr | None) -> bool:
+    """Whether a struct field default is `field(...)`."""
+    return isinstance(e, ast.Call) and e.func == FIELD_MARKER
+
+
 def literal_number(e: ast.Expr) -> int | float | None:
     """The value of a number literal, `-3` and `-0.5` included; None for anything else."""
     if isinstance(e, (ast.Int, ast.Float)):
@@ -64,7 +70,7 @@ def spec_of(p: ast.Param) -> ParamSpec | None:
             value that is not a literal of the right kind.
     """
     d = p.default
-    if not is_marker(d):
+    if not is_marker(d) and not is_field_marker(d):
         return None
     assert isinstance(d, ast.Call)
 
@@ -74,7 +80,7 @@ def spec_of(p: ast.Param) -> ParamSpec | None:
     if d.targs:
         raise fail("takes no type arguments")
     if len(d.args) > 1 or (d.func == "path" and d.args):
-        raise fail("takes the default value as its only positional argument" if d.func == "query"
+        raise fail("takes the default value as its only positional argument" if d.func != "path"
                    else "a path parameter is always required; it takes no default value")
     spec = ParamSpec(d.func, d.args[0] if d.args else None, d)
     for n in d.named:
@@ -98,13 +104,14 @@ def spec_of(p: ast.Param) -> ParamSpec | None:
     return spec
 
 
-def check_limits(spec: ParamSpec, ty: Type, name: str) -> None:
+def check_limits(spec: ParamSpec, ty: Type, name: str, what: str = "parameter") -> None:
     """Check that the constraints of a marker suit the type of the parameter.
 
     Args:
         spec: What the marker says.
         ty: The parameter's type.
         name: The parameter's name, for messages.
+        what: "parameter" or "field", for messages.
 
     Raises:
         ZyloError: If a number constraint is on something that is not an `int` or `float` (or an optional of those), a
@@ -114,13 +121,13 @@ def check_limits(spec: ParamSpec, ty: Type, name: str) -> None:
     for key, value in spec.limits.items():
         node = spec.node
         if key in NUMBER_LIMITS and inner not in (INT, FLOAT):
-            raise ZyloError(f"{spec.kind}(...): {key} constrains an int or float, but parameter {name!r} is {ty}",
+            raise ZyloError(f"{spec.kind}(...): {key} constrains an int or float, but {what} {name!r} is {ty}",
                             node.line, node.col, node.file)
         if key in LENGTH_LIMITS and inner != STR:
-            raise ZyloError(f"{spec.kind}(...): {key} constrains a str, but parameter {name!r} is {ty}",
+            raise ZyloError(f"{spec.kind}(...): {key} constrains a str, but {what} {name!r} is {ty}",
                             node.line, node.col, node.file)
         if inner == INT and isinstance(value, float):
-            raise ZyloError(f"{spec.kind}(...): {key} of the int parameter {name!r} must be a whole number, not {value}",
+            raise ZyloError(f"{spec.kind}(...): {key} of the int {what} {name!r} must be a whole number, not {value}",
                             node.line, node.col, node.file)
 
 
