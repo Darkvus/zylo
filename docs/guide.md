@@ -1621,6 +1621,12 @@ like the helpers of typed JSON, so they work across modules and are checked and 
   dependencies it uses), described by the standard reason phrase (`Not Found`). Only a number literal as the first
   argument (or `status=`) is detected; an `HttpError` built elsewhere or with a computed status is still answered but
   not listed.
+- **Error bodies are described** like FastAPI does: the `422` response of an endpoint that reads anything from the
+  request has the schema `{"$ref": "#/components/schemas/HTTPValidationError"}` (a `detail` list of `ValidationError`
+  items: `loc`, `msg`, `type` and an optional `ctx`), and every listed `HttpError` status has
+  `{"$ref": "#/components/schemas/HTTPError"}` (`{"detail": "..."}`). Those schemas are added to the endpoint's
+  `schemas`, so they reach `components.schemas`. A struct or enum of yours with one of these names keeps its own
+  schema (the references then point to it, so avoid the names).
 
 ### Constraints: `query` and `path`
 

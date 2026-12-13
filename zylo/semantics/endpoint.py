@@ -109,6 +109,9 @@ class EndpointDeriver:
             schemas = f"{W}_dict({self.d.want('defs', found)}())"
         else:
             schemas = f"{W}_no_schemas()"
+        if self.validation or self.http_error:
+            schemas = (f"{W}_with_error_schemas({schemas}, {'true' if self.validation else 'false'}, "
+                       f"{'true' if self.http_error else 'false'})")
         self.d.emit(
             f"fn {maker}() -> {ENDPOINT}:\n    op = {op_src}\n    return {ENDPOINT}({handler}, op, {schemas})\n", {}
         )
@@ -156,11 +159,14 @@ class EndpointDeriver:
         body += reply
         summary, description = split_doc(defn.doc)
         responses = [f'{W}ResponseSpec({status}, "Successful Response"{response})']
+        self.validation = has_input
         if has_input:
-            responses.append(f'{W}ResponseSpec(422, "Validation Error")')
+            responses.append(f'{W}ResponseSpec(422, "Validation Error", some({W}_ref("HTTPValidationError")))')
+        self.http_error = False
         if isinstance(sig.ret, ResultT) or deps.order:  # a function that can answer with an HttpError lists the statuses it names
             for code in sorted(error_statuses - {status, 422 if has_input else 0}):
-                responses.append(f'{W}ResponseSpec({code}, {lit(status_phrase(code))})')
+                responses.append(f'{W}ResponseSpec({code}, {lit(status_phrase(code))}, some({W}_ref("HTTPError")))')
+                self.http_error = True
         parts = [lit(""), lit(""), f"summary={lit(summary)}", f"description={lit(description)}", f"operation_id={lit(shown)}"]
         if params:
             parts.append(f"params=[{', '.join(params)}]")
