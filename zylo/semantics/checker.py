@@ -2481,7 +2481,7 @@ class Checker(GenericMixin, TraitMixin):
                 raise err("depends(f) can only be the default of a parameter of a function you give to endpoint(...)", e)
             case "field":
                 raise err("field(...) can only be the default of a struct field", e)
-            case "query" | "path":
+            case "query" | "path" | "header" | "cookie":
                 raise err(f"{name}(...) can only be the default of a parameter of a function you give to endpoint(...)", e)
             case "print":  # any number of values, separated by spaces
                 for a in args:

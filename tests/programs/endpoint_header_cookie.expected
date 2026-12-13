@@ -1,0 +1,10 @@
+200 "7 unknown s1 dark abcd 0"
+200 "7 curl s2 default abcd 2"
+422 {"detail":[{"loc":["cookie","session"],"msg":"Field required","type":"missing"},{"ctx":{"min_length":3},"loc":["header","x-token"],"msg":"String should have at least 3 characters","type":"string_too_short"},{"ctx":{"le":5},"loc":["header","retries"],"msg":"Input should be less than or equal to 5","type":"less_than_equal"}]}
+422 {"detail":[{"loc":["cookie","session"],"msg":"Field required","type":"missing"},{"ctx":{"min_length":3},"loc":["header","x-token"],"msg":"String should have at least 3 characters","type":"string_too_short"},{"loc":["header","retries"],"msg":"Input should be a valid integer","type":"int_parsing"}]}
+id path true  None
+session cookie true Session id None
+user-agent header false  None
+theme cookie false  None
+x-token header true API token Some(Obj({"minLength": Num(3.0), "type": Str("string")}))
+retries header false  Some(Obj({"maximum": Num(5.0), "minimum": Num(0.0), "type": Str("integer")}))

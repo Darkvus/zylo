@@ -232,6 +232,13 @@ class EndpointDeriver:
             raise fail(f"parameter {p.name!r} is {known.inner} in {known.owner} but {inner} in {owner}; "
                        f"the same name must have the same type", p)
         spec = markers.spec_of(p)
+        loc = spec.kind if spec and spec.kind in ("header", "cookie") else ""
+        if loc == "header":  # FastAPI's convert_underscores: `x_token` is the `x-token` header (names are lower case)
+            name = lit(p.name.replace("_", "-"))
+        if known and known.loc != loc:
+            raise fail(f"parameter {p.name!r} is read from {known.loc or 'the query string or path'} in {known.owner} "
+                       f"but from {loc or 'the query string or path'} in {owner}; the same name must come from the same "
+                       f"place", p)
         limits = dict(spec.limits) if spec else {}
         if known:
             for key, value in limits.items():
@@ -262,7 +269,9 @@ class EndpointDeriver:
             assign = (f"                    match {check_expr(inner, fresh, f'zw_v{i}', f'zw_w{i}', name)}:\n"
                       f"                        some(zw_x{i}):\n                            append(zw_errors, zw_x{i})\n"
                       f"                        none:\n                            {var} = {value}\n")
-        chunk = (f"{decl}    zw_w{i} = {W}_where(zw_req, {name})\n    match {W}_raw(zw_req, {name}):\n        some(zw_s{i}):\n"
+        where = f'"{loc}"' if loc else f"{W}_where(zw_req, {name})"
+        raw = f"{W}_{loc}_raw(zw_req, {name})" if loc else f"{W}_raw(zw_req, {name})"
+        chunk = (f"{decl}    zw_w{i} = {where}\n    match {raw}:\n        some(zw_s{i}):\n"
                  f"            match {reader}:\n                ok(zw_v{i}):\n"
                  f"{assign}                err(zw_e{i}):\n{bad}"
                  f"        none:\n{miss}")
@@ -272,7 +281,8 @@ class EndpointDeriver:
             known.description = known.description or (spec.description if spec else "")
         else:
             schema = "" if inner in SCALARS else f"some({self.d.schema_expr(inner)})"
-            st.params[p.name] = Slot(inner, required, owner, schema, limits, spec.description if spec else "")
+            st.params[p.name] = Slot(inner, required, owner, schema, limits, spec.description if spec else "", loc,
+                                     name[1:-1])
             if schema:
                 st.schema_types.append(inner)
         return chunk, arg
@@ -349,12 +359,15 @@ class Slot:
         schema: The `some(schema)` expression of an enum parameter, or "".
         limits: The constraints (`ge`, `le`, `min_length`...) of every reader, merged.
         description: The first description a reader gave, or "".
+        loc: "header" or "cookie" for a `header(...)` / `cookie(...)` parameter, "" for the query string or path.
+        key: The name it is read by: the parameter's name, with `-` for `_` in a header.
     """
 
     def __init__(self, inner: Type, required: bool, owner: str, schema: str = "", limits: dict | None = None,
-                 description: str = "") -> None:
+                 description: str = "", loc: str = "", key: str = "") -> None:
         """Create the slot."""
         self.inner, self.required, self.owner, self.schema = inner, required, owner, schema
+        self.loc, self.key = loc, key
         self.limits: dict[str, int | float] = limits or {}
         self.description = description
 
@@ -388,7 +401,7 @@ class Inputs:
         """The `Param(...)` expression of one merged parameter."""
         slot = self.params[name]
         kind = SCHEMA_TYPES.get(slot.inner, "string")
-        text = f'{W}Param({lit(name)}, "query", {lit(slot.description)}, {"true" if slot.required else "false"}, {lit(kind)}'
+        text = f'{W}Param({lit(slot.key or name)}, {lit(slot.loc or "query")}, {lit(slot.description)}, {"true" if slot.required else "false"}, {lit(kind)}'
         if slot.schema:
             text += f", {slot.schema}"
         elif slot.limits:

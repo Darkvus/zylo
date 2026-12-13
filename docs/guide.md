@@ -1671,6 +1671,35 @@ fn list_pets(
 `body(description=...)` is not available: a request body is described by the schema of its type (see
 [Documenting types](#documenting-types)).
 
+### Headers and cookies: `header` and `cookie`
+
+`header(...)` and `cookie(...)` work like `query(...)` (same default, constraints and description), but the value comes
+from a request header or a cookie, like FastAPI's `Header` and `Cookie`:
+
+```zylo
+fn me(
+    session: str = cookie(description="Session id"),
+    x_token: str = header(min_length=3),
+    user_agent: str = header("unknown"),
+    retries: int = header(0, ge=0, le=5),
+    theme: str? = cookie(none),
+) -> str:
+    return session + " " + user_agent
+```
+
+- **Header names**: an underscore in the parameter name is a hyphen in the header (`x_token` reads `x-token`,
+  `user_agent` reads `user-agent`); header names are not case sensitive. The OpenAPI parameter and the `loc` of a 422
+  use the header's name: `{"loc": ["header", "x-token"], ...}`.
+- **Cookies** are read from the `Cookie` header (`Cookie: theme=dark; session=s1`) by the parameter's name; the `loc` is
+  `["cookie", "session"]`.
+- **Types**: the same scalars as a query parameter (`int`, `float`, `bool`, `str`, a data-less enum, and their
+  optionals). A missing required header or cookie is a `missing` item; a bad value or a broken constraint is reported as
+  for a query parameter.
+- **The operation** lists them with `in: header` or `in: cookie`. A `header`/`cookie` parameter is never turned into a
+  path parameter, even when the route has `{name}`.
+- **Dependencies** may read headers and cookies too (an API key check is `fn key(x_api_key: str = header()) -> str`). A
+  name read from a header by one function and from the query string by another is a compile error.
+
 ### Field constraints: `field`
 
 The fields of a struct take the same constraints with `field(...)` as their default, like Pydantic's `Field(...)`. They

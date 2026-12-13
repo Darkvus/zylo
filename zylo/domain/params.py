@@ -12,7 +12,7 @@ from zylo.domain import ast
 from zylo.domain.errors import ZyloError
 from zylo.domain.types import FLOAT, INT, STR, OptionT, Type
 
-MARKERS = ("query", "path")
+MARKERS = ("query", "path", "header", "cookie")
 FIELD_MARKER = "field"  # `name: int = field(0, ge=0)` in a struct: the same constraints, checked by `from_json`
 NUMBER_LIMITS = ("ge", "gt", "le", "lt")
 LENGTH_LIMITS = ("min_length", "max_length")
@@ -24,7 +24,7 @@ class ParamSpec:
     """What a marker default says about a parameter.
 
     Attributes:
-        kind: "query" or "path".
+        kind: "query", "path", "header" or "cookie".
         default: The default value expression, or None when the parameter is required.
         limits: The constraints by name (`ge`, `gt`, `le`, `lt`, `min_length`, `max_length`) and their literal values.
         description: The description, or "".
