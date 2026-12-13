@@ -379,6 +379,7 @@ class Gen:
         self.out: list[str] = []
         self.depth = 0
         self.tmp = 0
+        self.labels: list[str | None] = []  # per enclosing loop: the label `break` jumps to when it has an `else:`
         self.opaque: set[str] = set()  # structs and enums that hold a function: no `PartialEq`, opaque `Debug`
 
     def line(self, text: str) -> None:
@@ -654,18 +655,32 @@ class Gen:
                 self.unpack(s)
             case ast.If():
                 self.if_(s, "if")
-            case ast.While(cond, body):
+            case ast.While(cond, body, orelse):
+                label = self.open_else(orelse)
                 self.line(f"while {emit_ref(cond)} {{")
                 self.block(body)
+                self.labels.pop()
                 self.line("}")
+                self.close_else(label, orelse)
             case ast.For():
+                label = self.open_else(s.orelse)
                 self.for_(s)
+                self.labels.pop()
+                self.close_else(label, s.orelse)
+            case _Push(kind, acc, elem, key):
+                if kind == "list":
+                    self.line(f"{acc}.push({emit(elem)});")
+                elif kind == "set":
+                    self.line(f"{acc}.insert({emit(elem)});")
+                else:
+                    self.line(f"{acc}.insert({emit(key)}, {emit(elem)});")
             case ast.Match():
                 self.match(s)
             case ast.Return(value):
                 self.line("return;" if value is None else f"return {emit(value)};")
             case ast.Break():
-                self.line("break;")
+                label = self.labels[-1] if self.labels else None
+                self.line(f"break {label};" if label else "break;")
             case ast.Continue():
                 self.line("continue;")
             case ast.Pass():
@@ -781,6 +796,24 @@ class Gen:
             self.line("} else {")
             self.block(s.else_)
         self.line("}")
+
+    def open_else(self, orelse: list) -> str | None:
+        """Start a loop: one with an `else:` sits in a labelled block that its `break` leaves, skipping the `else`."""
+        label = None
+        if orelse:
+            self.tmp += 1
+            label = f"'__loop{self.tmp}"
+            self.line(f"{label}: {{")
+            self.depth += 1
+        self.labels.append(label)
+        return label
+
+    def close_else(self, label: str | None, orelse: list) -> None:
+        """End a loop started by `open_else`: its `else:` block runs only when the loop was not left by `break`."""
+        if label:
+            self.block(orelse)
+            self.depth -= 1
+            self.line("}")
 
     def for_(self, s: ast.For) -> None:
         """Emit a `for` loop, borrowing the list when nothing can modify it and cloning it otherwise."""
@@ -951,6 +984,8 @@ def emit_ref(e: ast.Expr) -> str:
             return binop(e, op, l, r)
         case ast.Compare(ops, items):
             return compare_chain(ops, items)
+        case ast.Comp():
+            return comprehension(e)
         case ast.IfExpr(then, cond, other):
             return f"(if {emit(cond)} {{ {emit(then)} }} else {{ {emit(other)} }})"
         case ast.Call():
@@ -1169,6 +1204,31 @@ def binop(e: ast.BinOp, op: str, left: ast.Expr, right: ast.Expr) -> str:
                 f"panic!(\"negative exponent in int ** int; use float(x) ** y\") }} __a.pow(__e as u32) }}")
     rust_op = {"and": "&&", "or": "||"}.get(op, op)
     return f"({a} {rust_op} {b})"
+
+
+@dataclasses.dataclass
+class _Push(ast.Node):
+    """The innermost statement of a comprehension's loops: add the element to the accumulator."""
+    kind: str
+    acc: str
+    elem: ast.Expr
+    key: ast.Expr | None
+
+
+def comprehension(e: ast.Comp) -> str:
+    """Render a comprehension as a block that fills a collection with nested loops, like the `for` it stands for."""
+    acc = f"__comp{id(e)}"
+    stmt: ast.Node = _Push(e.kind, acc, e.elem, e.key)
+    for clause in reversed(e.clauses):
+        body: list = [stmt]
+        for c in reversed(clause.conds):
+            body = [ast.If(c, body, [], line=clause.line, col=clause.col)]
+        stmt = dataclasses.replace(clause, body=body, conds=[])
+    g = Gen()
+    g.depth = 1
+    g.stmt(stmt)
+    loops = "\n".join(g.out)
+    return f"{{\n    let mut {acc}: {rust_type(e.ty)} = Default::default();\n{loops}\n    {acc}\n}}"
 
 
 def compare_chain(ops: list[str], items: list[ast.Expr]) -> str:

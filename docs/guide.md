@@ -111,7 +111,36 @@ for x in [10, 20]:
     print(x)
 ```
 
-`range(n)` and `range(a, b)` can only appear as the iterable of a `for`.
+`range(n)` and `range(a, b)` can be iterated by a `for` (or a comprehension's `for`).
+
+A `for` or `while` may end with an `else:` block, as in Python: it runs when the loop finishes normally, and is
+skipped when the loop is left by `break`:
+
+```zylo
+for x in [3, 8, 5]:
+    if x > 10:
+        print("found", x)
+        break
+else:
+    print("nothing above 10")
+```
+
+### Comprehensions
+
+List, set and dict comprehensions are written as in Python. Each `for` clause may have `if` filters, and several
+clauses nest from left to right:
+
+```zylo
+xs = [3, -1, 4, -1, 5]
+print([x * 2 for x in xs if x > 0])            # [6, 8, 10]
+print({x for x in xs})                         # {-1, 3, 4, 5}
+print({w: len(w) for w in ["a", "bb"]})        # {"a": 1, "bb": 2}
+print([(i, j) for i in range(3) for j in range(i)])   # [(1, 0), (2, 0), (2, 1)]
+print([x if x > 0 else 0 for x in xs])         # a conditional element: [3, 0, 4, 0, 5]
+```
+
+The loop variables are local to the comprehension. A set element or dict key must be an `int`, `str`, `bool` or a
+tuple of those. A comprehension builds the whole collection (there are no lazy generator expressions yet).
 
 `pass` is a statement that does nothing, for a block that has nothing to do, such as a `match` arm:
 
@@ -257,6 +286,10 @@ parse = fn(s: str) -> int? => parse_int(s)
 print(inc(1))                    # 2
 print([1, 2, 3].map(fn(x) => x * x))
 ```
+
+Python's `lambda a, b: expression` is accepted too, and means the same as `fn(a, b) => expression`. Its parameters
+have no annotations, so it needs a context that gives their types: `xs.map(lambda x: x * 2)` works, but
+`f = lambda x: x` alone is an error (write `fn(x: int) => x`).
 
 I chose `=>` after the parameter list over Python's `lambda x: ...` for three reasons: it keeps the word `fn` for
 every kind of function, so the same parameter and type syntax is used everywhere; a `:` would be ambiguous inside a

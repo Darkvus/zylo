@@ -196,6 +196,7 @@ class Lambda(Node):
     body: list["Stmt"] = field(default_factory=list)
     name: str | None = None
     captures: list = field(default_factory=list)
+    py: bool = False  # written `lambda x: ...` (kept by the formatter)
 
 
 @dataclass
@@ -348,6 +349,22 @@ class Compare(Node):
 
 
 @dataclass
+class Comp(Node):
+    """A comprehension: `[e for x in xs if c]`, `{e for ...}` or `{k: v for ...}`.
+
+    Attributes:
+        kind: "list", "set" or "dict".
+        elem: The element (the value, for a dict).
+        key: The key of a dict comprehension, otherwise None.
+        clauses: The `for` clauses, outermost first; each holds its own `if` filters in `conds` and has no body.
+    """
+    kind: str
+    elem: "Expr"
+    key: "Expr | None"
+    clauses: list["For"]
+
+
+@dataclass
 class IfExpr(Node):
     """The conditional expression `then if cond else other`."""
     then: "Expr"
@@ -357,7 +374,7 @@ class IfExpr(Node):
 
 Expr = (Int | Float | Str | Bool | Name | BinOp | UnaryOp | Call | ListLit | Index | Attr
         | MethodCall | NoneLit | IsCheck | Try | FString | TupleLit | DictLit | SetLit | Slice | CallValue | Lambda
-        | Compare | IfExpr)
+        | Compare | IfExpr | Comp)
 
 
 # ---- statements ----------------------------------------------------------------
@@ -415,9 +432,10 @@ class If(Node):
 
 @dataclass
 class While(Node):
-    """A `while` loop."""
+    """A `while` loop; `orelse` is the `else:` block, run when the loop ends without `break`."""
     cond: Expr
     body: list["Stmt"]
+    orelse: list["Stmt"] = field(default_factory=list)
 
 
 @dataclass
@@ -438,6 +456,8 @@ class For(Node):
     info: VarInfo | None = None
     targets: list[str] | None = None  # `for a, b in ...`: unpack each element (var is then unused)
     infos: list[VarInfo] | None = None
+    orelse: list["Stmt"] = field(default_factory=list)  # the `else:` block, run when the loop ends without `break`
+    conds: list["Expr"] = field(default_factory=list)  # in a comprehension: the `if` filters of this `for` clause
 
 
 @dataclass

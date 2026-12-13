@@ -414,10 +414,12 @@ class Parser:
         return ast.If(cond, then, else_, line=kw.line, col=kw.col)
 
     def parse_while(self) -> ast.While:
-        """Parse a `while` loop."""
+        """Parse a `while` loop, with an optional `else:` block."""
         kw = self.advance()
         cond = self.parse_expr()
-        return ast.While(cond, self.parse_block(), line=kw.line, col=kw.col)
+        body = self.parse_block()
+        orelse = self.parse_block() if self.match("KW", "else") else []
+        return ast.While(cond, body, orelse, line=kw.line, col=kw.col)
 
     def parse_for(self) -> ast.For:
         """Parse a `for` loop, including tuple unpacking (`for a, b in xs`)."""
@@ -428,7 +430,36 @@ class Parser:
         self.expect("KW", "in")
         it = self.parse_expr()
         body = self.parse_block()
-        return ast.For(names[0], it, body, targets=names if len(names) > 1 else None, line=kw.line, col=kw.col)
+        orelse = self.parse_block() if self.match("KW", "else") else []
+        return ast.For(names[0], it, body, targets=names if len(names) > 1 else None, orelse=orelse,
+                       line=kw.line, col=kw.col)
+
+    def parse_comp_clauses(self) -> list[ast.For]:
+        """Parse the `for a in xs if c ...` clauses of a comprehension (the current token is the first `for`)."""
+        clauses: list[ast.For] = []
+        while self.check("KW", "for"):
+            kw = self.advance()
+            names = [self.expect("IDENT").value]
+            while self.match("OP", ","):
+                names.append(self.expect("IDENT").value)
+            self.expect("KW", "in")
+            it = self.parse_binary(1)  # Python's `or_test`: an `if` after it is a filter, not a conditional
+            clause = ast.For(names[0], it, [], targets=names if len(names) > 1 else None, line=kw.line, col=kw.col)
+            while self.match("KW", "if"):
+                clause.conds.append(self.parse_binary(1))
+            clauses.append(clause)
+        return clauses
+
+    def parse_py_lambda(self, kw: Token) -> ast.Lambda:
+        """Parse the rest of Python's `lambda a, b: expression`; the parameter types come from the context."""
+        params: list[ast.Param] = []
+        while not self.check("OP", ":"):
+            name = self.expect("IDENT")
+            params.append(ast.Param(name.value, None, line=name.line, col=name.col))
+            if not self.match("OP", ","):
+                break
+        self.expect("OP", ":")
+        return ast.Lambda(params, None, self.parse_expr(), py=True, line=kw.line, col=kw.col)
 
     def parse_return(self) -> ast.Return:
         """Parse a `return`, with an optional value or tuple (`return a, b`)."""
@@ -1265,6 +1296,8 @@ class Parser:
             return ast.NoneLit(**pos)
         if tok.kind == "KW" and tok.value == "fn":
             return self.parse_lambda(tok)
+        if tok.kind == "KW" and tok.value == "lambda":
+            return self.parse_py_lambda(tok)
         if tok.kind == "IDENT":
             targs = self.try_type_args(tok.value, ("(", ".")) if self.check("OP", "[") else None
             if self.check("OP", "("):
@@ -1282,6 +1315,10 @@ class Parser:
             items: list[ast.Expr] = []
             if not self.check("OP", "]"):
                 items.append(self.parse_expr())
+                if self.check("KW", "for"):
+                    comp = ast.Comp("list", items[0], None, self.parse_comp_clauses(), **pos)
+                    self.expect("OP", "]")
+                    return comp
                 while self.match("OP", ","):
                     if self.check("OP", "]"):
                         break
@@ -1296,8 +1333,16 @@ class Parser:
         if self.match("OP", "}"):
             return ast.DictLit([], [], **pos)
         first = self.parse_expr()
+        if self.check("KW", "for"):
+            comp = ast.Comp("set", first, None, self.parse_comp_clauses(), **pos)
+            self.expect("OP", "}")
+            return comp
         if self.match("OP", ":"):
             keys, values = [first], [self.parse_expr()]
+            if self.check("KW", "for"):
+                comp = ast.Comp("dict", values[0], first, self.parse_comp_clauses(), **pos)
+                self.expect("OP", "}")
+                return comp
             while self.match("OP", ","):
                 if self.check("OP", "}"):
                     break

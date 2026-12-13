@@ -1,0 +1,34 @@
+# Comprehensions, Python lambdas and loop else (v0.41).
+xs = [3, -1, 4, -1, 5, 9, -2, 6]
+print([x * 2 for x in xs if x > 0])
+print([x for x in xs if x > 0 if x % 2 == 1])
+print({x % 3 for x in xs})
+print({w: len(w) for w in ["a", "bb", "ccc"]})
+print([(i, j) for i in range(3) for j in range(i)])
+print([n if n > 0 else 0 for n in xs])
+words = ["Ana", "bob", "Cy"]
+print([w.lower() for w in words if w[0] == w[0].upper()])
+pairs = [(1, "a"), (2, "b")]
+print({k: v for k, v in pairs})
+print([c for c in "hello" if c != "l"])
+total = sum([x * x for x in range(5)])
+print(total)
+print(xs.map(lambda x: x + 1))
+print(xs.filter(lambda x: x > 3))
+for x in xs:
+    if x > 100:
+        print("found")
+        break
+else:
+    print("not found")
+for x in xs:
+    if x == 4:
+        print("found 4")
+        break
+else:
+    print("no 4")
+n = 0
+while n < 3:
+    n += 1
+else:
+    print("while done", n)
