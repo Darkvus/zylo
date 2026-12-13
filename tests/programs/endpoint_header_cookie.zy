@@ -1,0 +1,49 @@
+# header(...) and cookie(...): read from the request headers, validated with 422 and described as `in: header/cookie`.
+import std.web as web
+import std.json as json
+from std.http import Request
+
+fn token(x_token: str = header(min_length=3, description="API token")) -> str:
+    return x_token
+
+fn me(
+    id: int,
+    session: str = cookie(description="Session id"),
+    user_agent: str = header("unknown"),
+    theme: str? = cookie(none),
+    who: str = depends(token),
+    retries: int = header(0, ge=0, le=5),
+) -> str:
+    t = "default"
+    if theme is some:
+        t = theme
+    return f"{id} {user_agent} {session} {t} {who} {retries}"
+
+fn call(e: web.Endpoint, h: dict[str, str]):
+    q: dict[str, str] = {}
+    p: dict[str, str] = {}
+    p["id"] = "7"
+    r = e.handler(Request("GET", "/me/7", q, h, "", p))
+    print(r.status, r.body)
+
+fn main():
+    e = endpoint(me)
+    h: dict[str, str] = {}
+    h["x-token"] = "abcd"
+    h["cookie"] = "theme=dark; session=s1"
+    call(e, h)
+    h["user-agent"] = "curl"
+    h["cookie"] = "session = s2"
+    h["retries"] = "2"
+    call(e, h)
+    h.clear()
+    h["x-token"] = "ab"
+    h["retries"] = "9"
+    call(e, h)
+    h["retries"] = "x"
+    call(e, h)
+    op = web.route_operation(e.operation, "GET", "/me/{id}")
+    for p in op.params:
+        print(p.name, p.location, p.required, p.description, p.schema)
+
+main()

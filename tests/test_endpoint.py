@@ -333,3 +333,29 @@ def test_query_and_path_are_ordinary_names_for_user_functions(tmp_path):
 def test_body_field_constraints(build):
     """`field(...)` constraints on a body struct answer 422 with FastAPI's types and reach the request schema."""
     assert build(PROGRAMS / "endpoint_fields.zy") == (PROGRAMS / "endpoint_fields.expected").read_text()
+
+
+@needs_cargo
+def test_header_and_cookie_parameters(build):
+    """`header(...)` and `cookie(...)` read the request headers, answer 422 with their `loc` and reach the spec."""
+    assert build(PROGRAMS / "endpoint_header_cookie.zy") == (PROGRAMS / "endpoint_header_cookie.expected").read_text()
+
+
+def test_header_on_a_body_type_is_an_error(tmp_path):
+    fails(tmp_path, "struct B:\n    a: int\nfn f(b: B = header()) -> int:\n    return 1\ne = endpoint(f)\n",
+          r"header\(\.\.\.\) describes an int")
+
+
+def test_same_name_from_header_and_query_is_an_error(tmp_path):
+    fails(tmp_path, "fn g(token: str = header()) -> str:\n    return token\n"
+          "fn f(token: str, t: str = depends(g)) -> str:\n    return t\ne = endpoint(f)\n",
+          "the same name must come from the same place")
+
+
+def test_header_constraint_on_wrong_type_is_an_error(tmp_path):
+    fails(tmp_path, "fn f(x: int = header(0, min_length=1)) -> int:\n    return x\ne = endpoint(f)\n",
+          "min_length constrains a str")
+
+
+def test_cookie_outside_a_parameter_default_is_an_error(tmp_path):
+    fails(tmp_path, "x = cookie()\n", r"cookie\(\.\.\.\) can only be the default")

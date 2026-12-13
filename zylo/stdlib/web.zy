@@ -12,7 +12,7 @@ struct HttpError:
     status: int
     detail: str
 
-# One parameter of an operation. `location` is "path", "query" or "header"; `type_name` is an OpenAPI primitive;
+# One parameter of an operation. `location` is "path", "query", "header" or "cookie"; `type_name` is an OpenAPI primitive;
 # `schema` is a JSON Schema that describes the parameter more exactly than `type_name` (an enum, an array), or none.
 struct Param:
     name: str
@@ -63,7 +63,7 @@ fn error_reply(status: int, message: str) -> Response:
 fn route_operation(op: Operation, method: str, path: str) -> Operation:
     params: list[Param] = []
     for p in op.params:
-        if path.count("{" + p.name + "}") > 0:
+        if p.location == "query" and path.count("{" + p.name + "}") > 0:
             params.append(
                 Param(p.name, "path", p.description, true, p.type_name, p.schema),
             )
@@ -100,6 +100,23 @@ fn _raw(req: Request, name: str) -> str?:
     if found is some:
         return some(found)
     return req.query.get(name)
+
+# A `header(...)` parameter: the request's header names are already lower case.
+fn _header_raw(req: Request, name: str) -> str?:
+    return req.headers.get(name)
+
+# A `cookie(...)` parameter, from the `Cookie: a=1; b=2` header.
+fn _cookie_raw(req: Request, name: str) -> str?:
+    line = req.headers.get("cookie")
+    if line is none:
+        return none
+    for part in line.split(";"):
+        pair = part.strip()
+        eq = pair.find("=")
+        if eq is some:
+            if pair[0:eq].strip() == name:
+                return some(pair[eq + 1:len(pair)].strip())
+    return none
 
 fn _blank(body: str) -> bool:
     return body.strip() == ""

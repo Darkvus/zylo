@@ -263,10 +263,10 @@ for a web framework to mount. It imports `std.http` (so a program using it is bu
 |---|---|
 | `struct Endpoint` | `handler: fn(Request) -> Response`, `operation: Operation`, `schemas: dict[str, Json]` |
 | `struct Operation` | OpenAPI description: `method`, `path`, `summary = ""`, `description = ""`, `tags = []`, `params = []`, `request_body: Json? = none`, `responses = []`, `operation_id = ""` |
-| `struct Param` | `name`, `location` (`"path"`, `"query"`, `"header"`), `description = ""`, `required = true`, `type_name = "string"` (an OpenAPI primitive), `schema: Json? = none` (a JSON Schema that describes the parameter more exactly: `endpoint(f)` fills it for enum parameters with a `$ref`; `route_operation` keeps it) |
+| `struct Param` | `name`, `location` (`"path"`, `"query"`, `"header"`, `"cookie"`), `description = ""`, `required = true`, `type_name = "string"` (an OpenAPI primitive), `schema: Json? = none` (a JSON Schema that describes the parameter more exactly: `endpoint(f)` fills it for enum parameters with a `$ref`; `route_operation` keeps it) |
 | `struct ResponseSpec` | `status`, `description`, `schema: Json? = none` |
 | `struct HttpError` | `status: int`, `detail: str`: the error of a `Result[T, HttpError]` return type, answered as `{"detail": detail}` |
-| `route_operation(op, method, path)` | a copy of `op` with `method` and `path` set and the parameters named `{name}` in `path` turned into required path parameters |
+| `route_operation(op, method, path)` | a copy of `op` with `method` and `path` set and the query parameters named `{name}` in `path` turned into required path parameters (header and cookie parameters are kept) |
 | `json_reply(status, body)` | a JSON `Response` from a `Json` value |
 | `error_reply(status, message)` | a JSON `Response` `{"detail": message}` |
 
