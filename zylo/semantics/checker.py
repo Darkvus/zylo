@@ -157,6 +157,13 @@ class StructInfo:
     traits: tuple[str, ...] = ()
 
 
+def _variant_hint(t: Type) -> str:
+    """A variant name suggested for wrapping errors of type `t`: `Str` for str, `Parse` for ParseError."""
+    name = str(t).split("·")[-1].split("[")[0]
+    name = name[:-5] if name.endswith("Error") and len(name) > 5 else name
+    return name[:1].upper() + name[1:]
+
+
 @dataclass
 class EnumInfo:
     """What the checker knows about one enum.
@@ -2023,14 +2030,49 @@ class Checker(GenericMixin, TraitMixin):
                 raise err(f"`?` on {t} requires the function to return an Option, but it returns {self.ret}", e)
             return t.inner
         if isinstance(t, ResultT):
-            if not isinstance(self.ret, ResultT) or self.ret.err != t.err:
+            if not isinstance(self.ret, ResultT):
                 raise err(f"`?` on {t} requires the function to return Result[..., {t.err}], but it returns {self.ret}", e)
+            if self.ret.err != t.err:
+                e.wrap = self.error_variant(e, t.err, self.ret.err)
             return t.ok
         raise err(f"`?` can only be applied to an Option or a Result, not {t}", e)
 
+    def error_variant(self, e: ast.Try, have: Type, want: Type) -> tuple[str, str]:
+        """Find the variant of the error enum `want` that `?` wraps an error `have` in.
+
+        The variant must hold exactly one value, of type `have`, and be the only such variant.
+
+        Raises:
+            ZyloError: When `want` is not an enum or no variant (or more than one) holds a `have`.
+        """
+        info = self.enums.get(want.name) if isinstance(want, EnumT) else None
+        found = [n for n, ts in info.variants.items() if list(ts) == [have]] if info else []
+        if len(found) == 1:
+            return want.name, found[0]
+        if len(found) > 1:
+            raise err(f"`?` cannot convert {have} into {want}: variants {', '.join(found)} all hold a {have}; "
+                      f"convert it yourself with .map_err(...)", e)
+        hint = (f"add a variant like `{_variant_hint(have)}({have})` to {want}" if info
+                else f"use an error enum with a variant holding a {have}, or convert it with .map_err(...)")
+        raise err(f"`?` on Result[..., {have}] cannot return the error from a function returning {self.ret}: {hint}", e)
+
     def builtin_method(self, e: ast.MethodCall, rt: Type) -> Type:
-        """Type `unwrap()` and `unwrap_or(default)` on an Option or Result."""
+        """Type the methods of an Option or Result: `unwrap()`, `unwrap_or(default)`, `ok_or(error)` and `map_err(f)`."""
         inner = rt.inner if isinstance(rt, OptionT) else rt.ok
+        if e.name == "ok_or" and isinstance(rt, OptionT):
+            if len(e.args) != 1:
+                raise err("ok_or takes exactly 1 argument: the error to use when the value is none", e)
+            et = self.expr(e.args[0])
+            if et == UNIT:
+                raise err("the error given to ok_or must be a value", e.args[0])
+            return ResultT(inner, et)
+        if e.name == "map_err" and isinstance(rt, ResultT):
+            if len(e.args) != 1:
+                raise err("map_err takes exactly 1 argument: a function from the error to the new error", e)
+            ft = self.fn_arg(e.args[0], [rt.err])
+            if ft.ret == UNIT:
+                raise err("the function given to map_err must return the new error", e.args[0])
+            return ResultT(rt.ok, ft.ret)
         if e.name == "unwrap":
             if e.args:
                 raise err("unwrap takes no arguments", e)
@@ -2042,7 +2084,8 @@ class Checker(GenericMixin, TraitMixin):
             if t != inner:
                 raise err(f"unwrap_or on {rt} expects {inner}, got {t}", e.args[0])
             return inner
-        raise err(f"{rt} has no method {e.name!r} (available: unwrap, unwrap_or)", e)
+        have = "unwrap, unwrap_or, ok_or" if isinstance(rt, OptionT) else "unwrap, unwrap_or, map_err"
+        raise err(f"{rt} has no method {e.name!r} (available: {have})", e)
 
     def is_narrowed(self, e: ast.Expr) -> bool:
         """Whether an expression is a variable or field path an `is` check has narrowed in the current scope."""

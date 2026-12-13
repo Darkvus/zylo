@@ -1,0 +1,5 @@
+Err(Range(126))
+Err(Io("no such file: missing"))
+Err(NotANumber("abc"))
+Err(Empty)
+Err("nothing")

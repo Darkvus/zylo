@@ -1040,8 +1040,8 @@ one line when it fits in 88 columns and one item per line otherwise (see [the fo
 ### The `?` operator
 
 `expr?` unwraps an `Option` or `Result`, or returns early with `none` / the error. The enclosing
-function must return an `Option` (for an `Option`) or a `Result` with the same error type
-(for a `Result`).
+function must return an `Option` (for an `Option`) or a `Result` (for a `Result`) whose error type is the same or
+can hold it (see [Custom error types](#custom-error-types)).
 
 ```zylo
 fn parse_pair(a: str, b: str) -> Result[int, str]:
@@ -1060,10 +1060,69 @@ fn double_sum(a: str, b: str) -> Result[int, str]:
 print(double_sum("4", "5"))      # Ok(18)
 ```
 
+### Custom error types
+
+An error type is an ordinary `enum`. When a function returns `Result[T, AppError]` and `?` meets a `Result` with a
+different error type `E`, it wraps the error in the variant of `AppError` that holds exactly one `E`:
+
+```zylo
+enum ParseError:
+    Empty
+    NotANumber(str)
+
+enum AppError:
+    Parse(ParseError)
+    Io(str)
+
+fn parse(s: str) -> Result[int, ParseError]:
+    if s == "":
+        return err(ParseError.Empty)
+    n = parse_int(s).ok_or(ParseError.NotANumber(s))
+    return ok(n?)
+
+fn load(name: str) -> Result[str, str]:
+    if name == "missing":
+        return err("no such file: " + name)
+    return ok("42")
+
+fn run(name: str) -> Result[int, AppError]:
+    text = load(name)?        # a str error becomes AppError.Io(...)
+    n = parse(text)?          # a ParseError becomes AppError.Parse(...)
+    return ok(n)
+
+print(run("ok"))              # Ok(42)
+print(run("missing"))         # Err(Io("no such file: missing"))
+```
+
+The rules:
+
+- The variant must hold exactly one value of the error's type, and only one variant may (two `str` variants are
+  ambiguous: convert with `map_err` instead).
+- Only one step: `?` does not chain conversions (`ParseError` inside `Parse` inside another enum).
+- With no matching variant, the error says which one to add, for example *add a variant like `Parse(ParseError)` to
+  AppError*.
+- A `?` on an `Option` still needs the function to return an `Option`; turn it into a `Result` first with
+  `ok_or(error)`.
+
 ### Methods
 
 `x.unwrap()` returns the value or crashes (exit code 101). `x.unwrap_or(default)` returns the
 value or the default.
+
+On an `Option`, `x.ok_or(e)` gives a `Result`: `ok(value)`, or `err(e)` when there is none. On a `Result`,
+`r.map_err(f)` keeps a success and passes an error through the function `f`, so the error type can change:
+
+```zylo
+fn check(n: int) -> Result[int, int]:
+    if n > 100:
+        return err(n)
+    return ok(n)
+
+r = check(500).map_err(fn(n: int) => "too big: " + str(n))
+print(r)                      # Err("too big: 500")
+age: int? = none
+print(age.ok_or("no age"))    # Err("no age")
+```
 
 `print` shows these values as `Some(3)`, `None`, `Ok(18)` and `Err("message")`.
 

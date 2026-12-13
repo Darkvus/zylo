@@ -217,7 +217,7 @@ def test_builtin_types_offer_their_methods_with_the_element_types_filled_in(ws):
     assert set(ws.labels("    tags.")) == set(METHODS["set"])
     assert ws.labels("    tags.")["add"]["detail"] == "(value: int)"
     assert set(ws.labels("    box.")) == set(METHODS["Cell"])
-    assert set(ws.labels("    maybe.")) == {"unwrap", "unwrap_or"}
+    assert set(ws.labels("    maybe.")) == {"unwrap", "unwrap_or", "ok_or"}
     assert ws.labels("    maybe.")["unwrap"]["detail"] == "() -> int"
     assert set(ws.labels("    text.")) == set(METHODS["str"])
 

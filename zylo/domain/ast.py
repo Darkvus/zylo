@@ -325,8 +325,14 @@ class IsCheck(Node):
 
 @dataclass
 class Try(Node):
-    """Postfix `?`: unwrap an Option/Result or return early."""
+    """Postfix `?`: unwrap an Option/Result or return early.
+
+    Attributes:
+        value: The Option or Result.
+        wrap: `(enum, variant)` when the error is converted into that variant of the function's error enum, else None.
+    """
     value: "Expr"
+    wrap: tuple[str, str] | None = None
 
 
 Expr = (Int | Float | Str | Bool | Name | BinOp | UnaryOp | Call | ListLit | Index | Attr
