@@ -327,3 +327,9 @@ def test_constraints_conflict_between_an_endpoint_and_its_dependency(tmp_path):
 def test_query_and_path_are_ordinary_names_for_user_functions(tmp_path):
     src = "fn query(a: int) -> int:\n    return a\nfn path(a: int) -> int:\n    return a + query(1)\nx = path(2)\n"
     check(load_program(project(tmp_path, {"main.zy": src})))
+
+
+@needs_cargo
+def test_body_field_constraints(build):
+    """`field(...)` constraints on a body struct answer 422 with FastAPI's types and reach the request schema."""
+    assert build(PROGRAMS / "endpoint_fields.zy") == (PROGRAMS / "endpoint_fields.expected").read_text()

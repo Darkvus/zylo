@@ -44,6 +44,11 @@ PLACEHOLDER = "__zd{}__"  # stands for a field's default value in generated sour
 SCHEMA_TYPES = {INT: "integer", FLOAT: "number", BOOL: "boolean", STR: "string"}
 
 
+# The JSON Schema keyword of each `field(...)` constraint.
+_SCHEMA_KEYS = {"ge": "minimum", "gt": "exclusiveMinimum", "le": "maximum", "lt": "exclusiveMaximum",
+                "min_length": "minLength", "max_length": "maxLength"}
+
+
 def lit(text: str) -> str:
     """Write a string as a Zylo string literal."""
     body = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\r")
@@ -342,8 +347,24 @@ class Deriver:
             else:
                 body += (f"    j{i} = {J}_member(o, {lit(f.name)}, path)?\n"
                          f"    f{i} = {self.from_expr(ft, f'j{i}', fpath)}?\n")
+            body += self.limit_checks(f, ft, f"f{i}", fpath)
         args = ", ".join(f"f{i}" for i in range(len(fields)))
         return body + f"    return ok({ty.name}({args}))\n"
+
+    def limit_checks(self, f: ast.Field, ty: Type, v: str, fpath: str) -> str:
+        """Source checking the `field(...)` constraints of a struct field once its value `v` is read (none is not checked)."""
+        if not f.limits:
+            return ""
+        lines = []
+        for key, bound in f.limits.items():
+            if key in ("min_length", "max_length"):
+                lines.append(f"{J}_check_len(len({v}), {lit(key)}, {bound}, {fpath})?")
+            else:
+                shown = lit(str(bound))
+                lines.append(f"{J}_check_num(float({v}), {lit(key)}, {float(bound)!r}, {shown}, {fpath})?")
+        if isinstance(ty, OptionT):
+            return f"    if {v} is some:\n" + "".join(f"        {line}\n" for line in lines)
+        return "".join(f"    {line}\n" for line in lines)
 
     def enum_from(self, ty: EnumT) -> str:
         """The body of `gen_from` for an enum."""
@@ -420,6 +441,8 @@ class Deriver:
                 else:
                     if not isinstance(ft, OptionT):
                         body += f"    append(required, {lit(f.name)})\n"
+                for key, bound in f.limits.items():
+                    s = f"{J}_schema_with({s}, {lit(_SCHEMA_KEYS[key])}, {JSON}.Num({float(bound)!r}))"
                 if f.doc:
                     s = f"{J}_schema_doc({s}, {lit(f.doc)})"
                 body += f"    props[{lit(f.name)}] = {s}\n"
