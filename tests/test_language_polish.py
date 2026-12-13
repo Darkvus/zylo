@@ -201,7 +201,7 @@ def test_argument_errors():
     fails(DEFAULTS + "f(1, b=3, b=4)\n", "argument 'b' of f is given more than once")
     fails(DEFAULTS + "f(1, 2, \"a\", 4)\n", "f takes 3 argument\\(s\\), got 4")
     fails(DEFAULTS + "f(1, b=\"x\")\n", "argument 2 of f: expected int, got str")
-    fails("print(1, sep=2)\n", "print takes positional arguments only")
+    fails("print(1, sep=2)\n", "print's sep must be a str")
     fails("x = [1]\nx.append(item=1)\n", "takes positional arguments only")
     fails("x: int? = none\nx.unwrap_or(default=1)\n", "takes positional arguments only")
     fails(SHAPE + "Shape.Circle(r=1.0)\n", "takes positional arguments only")

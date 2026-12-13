@@ -274,7 +274,7 @@
       "patterns": [
         {
           "name": "keyword.control.zylo",
-          "match": "\\b(as|break|continue|elif|else|for|from|if|import|in|match|pass|return|while)\\b"
+          "match": "\\b(as|assert|break|continue|elif|else|for|from|if|import|in|match|pass|return|while)\\b"
         },
         {
           "name": "keyword.operator.word.zylo",

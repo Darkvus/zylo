@@ -670,6 +670,12 @@ class Gen:
                 self.line("continue;")
             case ast.Pass():
                 pass
+            case ast.Assert(cond, msg):
+                text = 'panic!("AssertionError")'
+                if msg is not None:
+                    fmt = "{:?}" if msg.ty != STR else "{}"
+                    text = f'panic!("AssertionError: {fmt}", {emit_ref(msg)})'
+                self.line(f"if !({emit(cond)}) {{ {text}; }}")
             case _:
                 raise ZyloError(f"{type(s).__name__} is not supported by codegen", s.line, s.col)
 
@@ -943,6 +949,10 @@ def emit_ref(e: ast.Expr) -> str:
             return f"({op}{emit_ref(x)})"
         case ast.BinOp(op, l, r):
             return binop(e, op, l, r)
+        case ast.Compare(ops, items):
+            return compare_chain(ops, items)
+        case ast.IfExpr(then, cond, other):
+            return f"(if {emit(cond)} {{ {emit(then)} }} else {{ {emit(other)} }})"
         case ast.Call():
             return call(e)
     raise ZyloError(f"unsupported node: {type(e).__name__}", e.line, e.col)
@@ -1147,8 +1157,27 @@ def binop(e: ast.BinOp, op: str, left: ast.Expr, right: ast.Expr) -> str:
         return f"(!{test})" if op == "not in" else f"({test})"
     if op == "+" and left.ty == STR:
         return f'format!("{{}}{{}}", {a}, {b})'
+    if op == "//":  # Python's floor division: rounds towards minus infinity
+        if left.ty == FLOAT:
+            return f"({a} / {b}).floor()"
+        return (f"{{ let __a: i64 = {a}; let __b: i64 = {b}; let __q = __a / __b; "
+                f"if __a % __b != 0 && ((__a < 0) != (__b < 0)) {{ __q - 1 }} else {{ __q }} }}")
+    if op == "**":
+        if left.ty == FLOAT:
+            return f"({a}).powf({b})"
+        return (f"{{ let __a: i64 = {a}; let __e: i64 = {b}; if __e < 0 {{ "
+                f"panic!(\"negative exponent in int ** int; use float(x) ** y\") }} __a.pow(__e as u32) }}")
     rust_op = {"and": "&&", "or": "||"}.get(op, op)
     return f"({a} {rust_op} {b})"
+
+
+def compare_chain(ops: list[str], items: list[ast.Expr]) -> str:
+    """Render `a < b < c` as `a < b && b < c`: each operand evaluated once, and not at all after a false link."""
+    names = [f"__c{id(items)}_{i}" for i in range(len(items))]
+    code = f"({names[-2]} {ops[-1]} {names[-1]})"
+    for i in range(len(ops) - 1, 0, -1):  # build from the end: `{ let b = ..; (a < b) && { let c = ..; (b < c) } }`
+        code = f"({names[i - 1]} {ops[i - 1]} {names[i]}) && {{ let {names[i + 1]} = {emit(items[i + 1])}; {code} }}"
+    return f"{{ let {names[0]} = {emit(items[0])}; let {names[1]} = {emit(items[1])}; {code} }}"
 
 
 def call(e: ast.Call) -> str:
@@ -1175,10 +1204,17 @@ def call(e: ast.Call) -> str:
         return f"{ident(e.func)}({call_args(_FNS[e.func].params, args)})"
     match e.func:
         case "print":
-            if not args:
-                return 'println!()'
             fmts = ["{:?}" if a.ty == FLOAT or isinstance(a.ty, (ListT, StructT, EnumT, OptionT, ResultT, TupleT, DictT, SetT, CellT)) else "{}"
                     for a in args]
+            if e.named:  # `sep=` / `end=`: written piece by piece
+                opts = {n.name: emit(n.value) for n in e.named}
+                sep, end = opts.get("sep", '" "'), opts.get("end", '"\\n"')
+                parts = "; ".join(f"if __i > 0 {{ __out.push_str(&__sep); }} __out.push_str(&format!(\"{f}\", {emit_ref(a)})); __i += 1"
+                                  for f, a in zip(fmts, args))
+                return (f"{{ let __sep: String = String::from({sep}); let mut __out = String::new(); let mut __i = 0; "
+                        f"{parts}; let _ = __i; print!(\"{{}}{{}}\", __out, {end}); }}")
+            if not args:
+                return 'println!()'
             return f'println!("{" ".join(fmts)}", {", ".join(emit_ref(a) for a in args)})'
         case "type_name":
             return emit(args[0])

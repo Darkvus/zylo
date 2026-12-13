@@ -59,11 +59,33 @@ print(len(names))
 
 ## Operators
 
-- Arithmetic: `+ - * / %`. `int / int` is **integer division** (truncating, like Rust). `+` also joins strings.
+- Arithmetic: `+ - * / % // **`. `int / int` is **integer division** (truncating, like Rust; this differs from
+  Python, where it gives a float). `//` is **floor division** as in Python (`-7 // 2` is `-4`; on floats,
+  `7.5 // 2.0` is `3.0`). `**` is the power: right-associative and tighter than a prefix minus, as in Python
+  (`2 ** 3 ** 2` is `512`, `-2 ** 2` is `-4`); `int ** int` needs a non-negative exponent (a negative one stops the
+  program: write `float(x) ** y`), `float ** float` is `powf`. `+` also joins strings. `%` keeps Rust's sign rule
+  (`-7 % 2` is `-1`, Python gives `1`).
 - Comparison: `== != < > <= >=` (`<` and friends work on `int`, `float` and `str`; `==` works on every type).
+  Comparisons **chain** as in Python: `0 < x <= 10` means `0 < x and x <= 10`, each operand is evaluated once, and
+  the rest is skipped after a false link. Parentheses stop the chain: `(a < b) == c` compares a bool.
 - Membership: `x in c` and `x not in c` for a list, `str` (substring), `set` or `dict` (keys).
 - Logic: `and`, `or`, `not` (operands must be `bool`).
-- Compound assignment: `+= -= *= /= %=`.
+- Conditional expression: `a if cond else b`, as in Python. `cond` is a bool, both sides have the same type, and it
+  nests to the right (`"neg" if n < 0 else "zero" if n == 0 else "pos"`).
+- Compound assignment: `+= -= *= /= %= //= **=`.
+
+```zylo
+n = 7
+print(n // 2, -n // 2, 2 ** 10)          # 3 -4 1024
+print(0 < n < 10, 0 < n < 5)             # true false
+print("odd" if n % 2 == 1 else "even")  # odd
+```
+
+`assert cond` and `assert cond, message` stop the program (exit code 101) with `AssertionError` or
+`AssertionError: message` when `cond` is false; the message can be any printable value.
+
+`print` takes Python's `sep=` (between the values, a space by default) and `end=` (after them, a newline by
+default), both strings: `print(1, 2, 3, sep=", ")` prints `1, 2, 3`, `print("loading", end="")` prints no newline.
 
 ## Control flow
 
@@ -1996,7 +2018,8 @@ A program may define its own function with the name of any built-in above except
 
 These stop the program with exit code **101**: integer overflow (compile with
 `--no-overflow-checks` to wrap instead), division by zero, list index out of range, `unwrap()` on
-`none` or `err`, and `int(...)` / `float(...)` of text that is not a number.
+`none` or `err`, `int(...)` / `float(...)` of text that is not a number, a false `assert`, and `int ** int` with a
+negative exponent.
 
 ## Known limitations
 

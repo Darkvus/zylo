@@ -20,12 +20,13 @@ PRECEDENCE = {
     "<": 4, ">": 4, "<=": 4, ">=": 4,
     "in": 4, "not in": 4,
     "+": 5, "-": 5,
-    "*": 6, "/": 6, "%": 6,
+    "*": 6, "/": 6, "%": 6, "//": 6,
 }
+COMPARISONS = {"==", "!=", "<", ">", "<=", ">="}
 NOT_PREC = 3  # `not a == b` is `not (a == b)`
 IS_PREC = 3  # `x is some and y` is `(x is some) and y`
 IS_KINDS = {"some", "none", "ok", "err"}
-AUG_OPS = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%"}
+AUG_OPS = {"+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%", "//=": "//", "**=": "**"}
 KIND_NAMES = {
     "NEWLINE": "end of line", "EOF": "end of file", "INDENT": "indentation",
     "DEDENT": "end of block", "IDENT": "a name", "INT": "an integer",
@@ -339,6 +340,12 @@ class Parser:
                     self.advance()
                     self.expect("NEWLINE")
                     return ast.Pass(line=tok.line, col=tok.col)
+                case "assert":
+                    self.advance()
+                    cond = self.parse_expr()
+                    msg = self.parse_expr() if self.match("OP", ",") else None
+                    self.expect("NEWLINE")
+                    return ast.Assert(cond, msg, line=tok.line, col=tok.col)
                 case "else" | "elif":
                     raise ZyloError(f"{tok.value!r} without a preceding 'if'", tok.line, tok.col)
         return self.parse_simple()
@@ -1101,16 +1108,29 @@ class Parser:
 
     # ---- expressions ----------------------------------------------------------------
 
-    def parse_expr(self, min_prec: int = 1) -> ast.Expr:
-        """Parse an expression with precedence climbing.
+    def parse_expr(self, min_prec: int = 1, ternary: bool = True) -> ast.Expr:
+        """Parse an expression with precedence climbing, and at the top a conditional `a if c else b`.
 
         Args:
             min_prec: Only operators binding at least this tightly are consumed.
+            ternary: Whether a trailing `if ... else ...` belongs to the expression (not in a comprehension's iterable).
 
         Returns:
             The expression node.
         """
+        e = self.parse_binary(min_prec)
+        if min_prec <= 1 and ternary and self.check("KW", "if"):
+            kw = self.advance()
+            cond = self.parse_binary(1)
+            self.expect("KW", "else")
+            other = self.parse_expr()
+            return ast.IfExpr(e, cond, other, line=kw.line, col=kw.col)
+        return e
+
+    def parse_binary(self, min_prec: int = 1) -> ast.Expr:
+        """Parse operators by precedence climbing; a run of comparisons becomes one `Compare` chain."""
         left = self.parse_unary()
+        last_cmp: ast.Expr | None = None
         while True:
             if self.check("KW", "is") and IS_PREC >= min_prec:
                 left = self.parse_is(left)
@@ -1120,14 +1140,22 @@ class Parser:
                     return left
                 op = self.advance()
                 self.advance()
-                right = self.parse_expr(PRECEDENCE["not in"] + 1)
+                right = self.parse_binary(PRECEDENCE["not in"] + 1)
                 left = ast.BinOp("not in", left, right, line=op.line, col=op.col)
                 continue
             if not (self._is_binop() and PRECEDENCE[self.cur.value] >= min_prec):
                 return left
             op = self.advance()
-            right = self.parse_expr(PRECEDENCE[op.value] + 1)
-            left = ast.BinOp(op.value, left, right, line=op.line, col=op.col)
+            right = self.parse_binary(PRECEDENCE[op.value] + 1)
+            if op.value in COMPARISONS and last_cmp is not None and left is last_cmp:
+                if isinstance(left, ast.Compare):
+                    left.ops.append(op.value)
+                    left.items.append(right)
+                else:
+                    left = ast.Compare([left.op, op.value], [left.left, left.right, right], line=left.line, col=left.col)
+            else:
+                left = ast.BinOp(op.value, left, right, line=op.line, col=op.col)
+            last_cmp = left if op.value in COMPARISONS else None
 
     def parse_is(self, left: ast.Expr) -> ast.IsCheck:
         """Parse the right side of `x is some|none|ok|err`.
@@ -1156,8 +1184,12 @@ class Parser:
             return ast.UnaryOp("-", self.parse_unary(), line=tok.line, col=tok.col)
         if tok.kind == "KW" and tok.value == "not":
             self.advance()
-            return ast.UnaryOp("not", self.parse_expr(NOT_PREC), line=tok.line, col=tok.col)
-        return self.parse_postfix()
+            return ast.UnaryOp("not", self.parse_binary(NOT_PREC), line=tok.line, col=tok.col)
+        base = self.parse_postfix()
+        if self.check("OP", "**"):  # binds tighter than a prefix `-` on its left, and to the right: 2 ** 3 ** 2
+            op = self.advance()
+            return ast.BinOp("**", base, self.parse_unary(), line=op.line, col=op.col)
+        return base
 
     def parse_postfix(self) -> ast.Expr:
         """Parse a primary expression followed by any indexes, slices, attributes, method calls and `?`."""
